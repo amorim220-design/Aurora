@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -23,15 +22,16 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.example.game.audio.SoundManager
 import com.example.game.engine.Game3DRenderer
 import com.example.game.engine.GameSurfaceView
-import com.example.game.model.MovementState
-import com.example.game.model.PlayerStats
+import com.example.game.model.GameHudSnapshot
 import com.example.game.ui.GameHud
 import com.example.game.ui.GodotHubDialog
+import com.example.game.ui.LoreCodexDialog
 import com.example.ui.theme.MyApplicationTheme
 
 /**
- * Atividade principal de Projeto Aurora: Fase 1 — O Despertar.
- * Inicializa a renderização 3D em OpenGL ES 3.0 e a interface de controles táteis em Jetpack Compose.
+ * Atividade principal de Projeto Aurora.
+ * Integra o motor 3D expandido (4 Capítulos, Exploração, Inimigos, 3 Chefões e Histórias)
+ * com a interface mobile e o Códice de Histórias.
  */
 class MainActivity : ComponentActivity() {
 
@@ -95,36 +95,19 @@ fun GameScreen(
   renderer: Game3DRenderer,
   onSurfaceCreated: (GameSurfaceView) -> Unit
 ) {
-  var stats by remember { mutableStateOf(PlayerStats()) }
-  var state by remember { mutableStateOf(MovementState.IDLE) }
-  var distanceToAltar by remember { mutableFloatStateOf(65f) }
-  var hasReachedAltar by remember { mutableStateOf(false) }
-  var cooldownLeft by remember { mutableFloatStateOf(0f) }
-  var cooldownTotal by remember { mutableFloatStateOf(3.5f) }
+  var hudSnapshot by remember { mutableStateOf(GameHudSnapshot()) }
   var currentCameraMode by remember { mutableStateOf(Game3DRenderer.CameraMode.ISOMETRIC) }
   var showGodotHub by remember { mutableStateOf(false) }
+  var showLoreCodex by remember { mutableStateOf(false) }
 
   DisposableEffect(renderer) {
-    renderer.onStatsChanged = { newStats -> stats = newStats }
-    renderer.onStateChanged = { newState -> state = newState }
-    renderer.onDistanceChanged = { dist, reached ->
-      distanceToAltar = dist
-      hasReachedAltar = reached
-    }
-    renderer.onMagicCooldownChanged = { left, total ->
-      cooldownLeft = left
-      cooldownTotal = total
-    }
+    renderer.onHudSnapshot = { snapshot -> hudSnapshot = snapshot }
     onDispose {
-      renderer.onStatsChanged = null
-      renderer.onStateChanged = null
-      renderer.onDistanceChanged = null
-      renderer.onMagicCooldownChanged = null
+      renderer.onHudSnapshot = null
     }
   }
 
   Box(modifier = Modifier.fillMaxSize()) {
-    // 1. Superfície 3D nativa OpenGL ES 3.0
     AndroidView(
       factory = { ctx ->
         GameSurfaceView(ctx, renderer).also { sv ->
@@ -134,15 +117,8 @@ fun GameScreen(
       modifier = Modifier.fillMaxSize()
     )
 
-    // 2. Interface Touch (HUD)
     GameHud(
-      playerStats = stats,
-      movementState = state,
-      distanceToAltar = distanceToAltar,
-      hasReachedAltar = hasReachedAltar,
-      magicCooldownLeft = cooldownLeft,
-      magicCooldownTotal = cooldownTotal,
-      isCinematicMode = currentCameraMode == Game3DRenderer.CameraMode.CINEMATIC,
+      snapshot = hudSnapshot,
       cameraModeLabel = currentCameraMode.label,
       onMoveInput = { x, z, run ->
         renderer.inputMoveX = x
@@ -161,10 +137,20 @@ fun GameScreen(
         }
         renderer.cameraMode = currentCameraMode
       },
-      onOpenGodotHub = { showGodotHub = true }
+      onOpenCodex = { showLoreCodex = true },
+      onOpenGodotHub = { showGodotHub = true },
+      onRespawn = { renderer.respawnAtCurrentChapter() },
+      onRestartCampaign = { renderer.restartCampaign() }
     )
 
-    // 3. Modal de Inspeção do Projeto Godot 4 & Exportação
+    if (showLoreCodex) {
+      LoreCodexDialog(
+        snapshot = hudSnapshot,
+        onTeleportChapter = { chapter -> renderer.teleportToChapter(chapter) },
+        onDismiss = { showLoreCodex = false }
+      )
+    }
+
     if (showGodotHub) {
       GodotHubDialog(onDismiss = { showGodotHub = false })
     }

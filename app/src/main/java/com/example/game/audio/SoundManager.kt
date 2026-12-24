@@ -18,7 +18,7 @@ import kotlin.random.Random
 
 /**
  * Sintetizador procedural de efeitos sonoros e hápticos para Projeto Aurora.
- * Gera áudios cinematográficos de fantasia sombria diretamente em PCM.
+ * Gera áudios cinematográficos de combate, impactos de chefões e descobertas de história.
  */
 class SoundManager(private val context: Context) {
 
@@ -33,9 +33,8 @@ class SoundManager(private val context: Context) {
   }
 
   fun playAttackSlash() {
-    vibrate(40)
+    vibrate(35)
     scope.launch {
-      // Swoosh metálico de lâmina cortando o ar
       val duration = 0.22f
       val numSamples = (duration * sampleRate).toInt()
       val buffer = ShortArray(numSamples)
@@ -46,7 +45,85 @@ class SoundManager(private val context: Context) {
         val env = (1.0f - progress) * (1.0f - exp(-progress * 20f))
         val tone = sin(2.0 * PI * freq * t)
         val noise = (Random.nextFloat() * 2f - 1f) * 0.45f
-        val sample = (tone * 0.55f + noise) * env * Short.MAX_VALUE * 0.7f
+        val sample = (tone * 0.55f + noise) * env * Short.MAX_VALUE * 0.65f
+        buffer[i] = sample.toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+      }
+      playPcm(buffer)
+    }
+  }
+
+  fun playEnemyHit() {
+    vibrate(45)
+    scope.launch {
+      val duration = 0.14f
+      val numSamples = (duration * sampleRate).toInt()
+      val buffer = ShortArray(numSamples)
+      for (i in 0 until numSamples) {
+        val t = i.toFloat() / sampleRate
+        val progress = t / duration
+        val env = (1.0f - progress) * (1.0f - exp(-progress * 35f))
+        val impact = sin(2.0 * PI * (180f - progress * 90f) * t) * 0.7f
+        val crunch = (Random.nextFloat() * 2f - 1f) * 0.35f
+        val sample = (impact + crunch) * env * Short.MAX_VALUE * 0.75f
+        buffer[i] = sample.toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+      }
+      playPcm(buffer)
+    }
+  }
+
+  fun playPlayerHurt() {
+    vibrate(85)
+    scope.launch {
+      val duration = 0.24f
+      val numSamples = (duration * sampleRate).toInt()
+      val buffer = ShortArray(numSamples)
+      for (i in 0 until numSamples) {
+        val t = i.toFloat() / sampleRate
+        val progress = t / duration
+        val env = 1.0f - progress
+        val low = sin(2.0 * PI * (120f - progress * 60f) * t) * 0.8f
+        val grit = (Random.nextFloat() * 2f - 1f) * 0.3f
+        val sample = (low + grit) * env * Short.MAX_VALUE * 0.8f
+        buffer[i] = sample.toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+      }
+      playPcm(buffer)
+    }
+  }
+
+  fun playBossSlam() {
+    vibrate(120)
+    scope.launch {
+      val duration = 0.55f
+      val numSamples = (duration * sampleRate).toInt()
+      val buffer = ShortArray(numSamples)
+      for (i in 0 until numSamples) {
+        val t = i.toFloat() / sampleRate
+        val progress = t / duration
+        val env = (1.0f - progress) * (1.0f - exp(-progress * 30f))
+        val quake = sin(2.0 * PI * (58f - progress * 25f) * t) * 0.9f
+        val rumble = (Random.nextFloat() * 2f - 1f) * 0.4f
+        val sample = (quake + rumble) * env * Short.MAX_VALUE * 0.9f
+        buffer[i] = sample.toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+      }
+      playPcm(buffer)
+    }
+  }
+
+  fun playLoreDiscovered() {
+    vibrate(30)
+    scope.launch {
+      val duration = 0.7f
+      val numSamples = (duration * sampleRate).toInt()
+      val buffer = ShortArray(numSamples)
+      for (i in 0 until numSamples) {
+        val t = i.toFloat() / sampleRate
+        val progress = t / duration
+        val env = (1.0f - progress) * (1.0f - exp(-progress * 12f))
+        val c1 = sin(2.0 * PI * 523.25 * t) * 0.35
+        val c2 = sin(2.0 * PI * 659.25 * t) * 0.30
+        val c3 = sin(2.0 * PI * 783.99 * t) * 0.25
+        val shimmer = sin(2.0 * PI * 1046.5 * t) * 0.15
+        val sample = (c1 + c2 + c3 + shimmer) * env * Short.MAX_VALUE * 0.65
         buffer[i] = sample.toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
       }
       playPcm(buffer)
@@ -56,7 +133,6 @@ class SoundManager(private val context: Context) {
   fun playMagicBurst() {
     vibrate(75)
     scope.launch {
-      // Explosão mística arcana: grave profundo + harmônico cintilante
       val duration = 0.55f
       val numSamples = (duration * sampleRate).toInt()
       val buffer = ShortArray(numSamples)
@@ -78,7 +154,6 @@ class SoundManager(private val context: Context) {
   fun playDodge() {
     vibrate(25)
     scope.launch {
-      // Rastro espectral rápido de esquiva
       val duration = 0.18f
       val numSamples = (duration * sampleRate).toInt()
       val buffer = ShortArray(numSamples)
@@ -98,7 +173,6 @@ class SoundManager(private val context: Context) {
   fun playJump() {
     vibrate(20)
     scope.launch {
-      // Impulso vertical com glide tonal
       val duration = 0.16f
       val numSamples = (duration * sampleRate).toInt()
       val buffer = ShortArray(numSamples)
@@ -115,10 +189,9 @@ class SoundManager(private val context: Context) {
   }
 
   fun playLanding() {
-    vibrate(50)
+    vibrate(45)
     scope.launch {
-      // Impacto pesado contra o solo
-      val duration = 0.25f
+      val duration = 0.22f
       val numSamples = (duration * sampleRate).toInt()
       val buffer = ShortArray(numSamples)
       for (i in 0 until numSamples) {
@@ -127,7 +200,7 @@ class SoundManager(private val context: Context) {
         val env = (1.0f - progress) * (1.0f - exp(-progress * 25f))
         val lowThump = sin(2.0 * PI * 65f * t) * 0.8f
         val dirtCrunch = (Random.nextFloat() * 2f - 1f) * 0.35f
-        val sample = (lowThump + dirtCrunch) * env * Short.MAX_VALUE * 0.75f
+        val sample = (lowThump + dirtCrunch) * env * Short.MAX_VALUE * 0.7f
         buffer[i] = sample.toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
       }
       playPcm(buffer)
@@ -136,15 +209,15 @@ class SoundManager(private val context: Context) {
 
   fun playFootstep() {
     scope.launch {
-      val duration = 0.08f
+      val duration = 0.07f
       val numSamples = (duration * sampleRate).toInt()
       val buffer = ShortArray(numSamples)
       for (i in 0 until numSamples) {
         val t = i.toFloat() / sampleRate
         val progress = t / duration
         val env = 1.0f - progress
-        val noise = (Random.nextFloat() * 2f - 1f) * 0.4f
-        val sample = noise * env * Short.MAX_VALUE * 0.25f
+        val noise = (Random.nextFloat() * 2f - 1f) * 0.35f
+        val sample = noise * env * Short.MAX_VALUE * 0.22f
         buffer[i] = sample.toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
       }
       playPcm(buffer)
@@ -162,7 +235,6 @@ class SoundManager(private val context: Context) {
         }
       }
     } catch (_: Exception) {
-      // Graceful fallback se sem permissão ou emulador sem motor háptico
     }
   }
 
@@ -188,7 +260,6 @@ class SoundManager(private val context: Context) {
 
       track.write(buffer, 0, buffer.size)
       track.play()
-      // Libera após reprodução
       track.setNotificationMarkerPosition(buffer.size)
       track.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
         override fun onMarkerReached(t: AudioTrack?) {
@@ -200,7 +271,6 @@ class SoundManager(private val context: Context) {
         override fun onPeriodicNotification(t: AudioTrack?) {}
       })
     } catch (_: Exception) {
-      // Ignora silenciosamente caso limite de tracks de áudio seja excedido
     }
   }
 }

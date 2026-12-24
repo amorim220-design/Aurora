@@ -114,6 +114,7 @@ class Game3DRenderer(
   private var crystalRotY = 0f
   private var worldTime = 0f
   private var ambientParticleTimer = 0f
+  @Volatile var readingMenu = false
   private var lastFrameTime = System.nanoTime()
   private var walkCycleTime = 0f
   private var footstepTimer = 0f
@@ -207,7 +208,7 @@ class Game3DRenderer(
     lastFrameTime = now
 
     processPendingCommands()
-    updateGameLogic(delta)
+    if (!readingMenu) updateGameLogic(delta)
     setupCamera(delta)
 
     meshRenderer.beginFrame(currentChapter, playerX, playerY, playerZ, worldTime)

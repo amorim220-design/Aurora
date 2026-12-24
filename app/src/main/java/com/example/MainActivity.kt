@@ -99,6 +99,7 @@ fun GameScreen(
   var currentCameraMode by remember { mutableStateOf(Game3DRenderer.CameraMode.ISOMETRIC) }
   var showGodotHub by remember { mutableStateOf(false) }
   var showLoreCodex by remember { mutableStateOf(false) }
+  androidx.compose.runtime.SideEffect { renderer.readingMenu = showLoreCodex || showGodotHub }
 
   DisposableEffect(renderer) {
     renderer.onHudSnapshot = { snapshot -> hudSnapshot = snapshot }

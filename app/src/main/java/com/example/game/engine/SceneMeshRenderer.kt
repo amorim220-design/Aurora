@@ -50,7 +50,6 @@ class SceneMeshRenderer {
   private var uSurfaceModeHandle = 0
 
   private var uParticleMVPHandle = 0
-  private var uParticleColorHandle = 0
 
   private val modelMatrix = FloatArray(16)
   private val mvMatrix = FloatArray(16)
@@ -131,6 +130,7 @@ class SceneMeshRenderer {
     drawBox(proj, view, 0f, -0.06f, -181.5f, 114f, 0.12f, 67f, floatArrayOf(0.27f, 0.32f, 0.41f, 1f), noEmit)
     drawBox(proj, view, 0f, -0.06f, -250f, 114f, 0.12f, 74f, floatArrayOf(0.24f, 0.34f, 0.54f, 1f), noEmit)
 
+    GLES30.glUniform1i(uSurfaceModeHandle, 3)
     // 2. Trilhas ramificadas, praças circulares e pátios elevados
     for (seg in AuroraWorldBlueprint.pathSegments) {
       Matrix.setIdentityM(modelMatrix, 0)
@@ -569,28 +569,25 @@ class SceneMeshRenderer {
     GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE)
     GLES30.glDepthMask(false)
 
-    val pData = FloatArray(particles.size * 3)
-    var idx = 0
+    // Interleave position, colour and remaining lifetime in a reusable buffer.
+    val stride = 7
+    val count = particles.size * stride
+    val data = particleBuffer?.takeIf { it.capacity() >= count }
+      ?: ByteBuffer.allocateDirect(maxOf(256 * stride, count * 2) * 4)
+        .order(ByteOrder.nativeOrder()).asFloatBuffer().also { particleBuffer = it }
+    data.clear()
     for (p in particles) {
-      pData[idx++] = p.x
-      pData[idx++] = p.y
-      pData[idx++] = p.z
+      data.put(p.x).put(p.y).put(p.z)
+      data.put(p.r).put(p.g).put(p.b).put((p.life / p.maxLife.coerceAtLeast(0.001f)).coerceIn(0f, 1f))
     }
-
-    if (particleBuffer == null || particleBuffer!!.capacity() < pData.size) {
-      particleBuffer = ByteBuffer.allocateDirect(pData.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-    }
-    particleBuffer!!.clear()
-    particleBuffer!!.put(pData)
-    particleBuffer!!.position(0)
-
     Matrix.multiplyMM(mvpMatrix, 0, proj, 0, view, 0)
     GLES30.glUniformMatrix4fv(uParticleMVPHandle, 1, false, mvpMatrix, 0)
-    val lead = particles.last()
-    GLES30.glUniform4f(uParticleColorHandle, lead.r, lead.g, lead.b, 0.92f)
-
-    GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 0, particleBuffer)
+    data.position(0)
+    GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride * 4, data)
+    data.position(3)
+    GLES30.glVertexAttribPointer(1, 4, GLES30.GL_FLOAT, false, stride * 4, data)
     GLES30.glEnableVertexAttribArray(0)
+    GLES30.glEnableVertexAttribArray(1)
     GLES30.glDrawArrays(GLES30.GL_POINTS, 0, particles.size)
 
     GLES30.glDepthMask(true)
@@ -679,7 +676,10 @@ class SceneMeshRenderer {
       void main() {
         vec4 worldPos = u_ModelMatrix * vec4(a_Position, 1.0);
         v_Position = worldPos.xyz;
-        v_Normal = mat3(u_ModelMatrix) * a_Normal;
+        // Correct for non-uniform scaling of rocks, trees and armour.
+        mat3 basis = mat3(u_ModelMatrix);
+        vec3 scale2 = vec3(dot(basis[0],basis[0]), dot(basis[1],basis[1]), dot(basis[2],basis[2]));
+        v_Normal = normalize(basis * (a_Normal / max(scale2, vec3(0.000001))));
         vec4 eyePos = u_MVMatrix * vec4(a_Position, 1.0);
         v_Distance = length(eyePos.xyz);
         gl_Position = u_MVPMatrix * vec4(a_Position, 1.0);
@@ -687,7 +687,7 @@ class SceneMeshRenderer {
     """.trimIndent()
 
     val fCode = """#version 300 es
-      precision mediump float;
+      precision highp float;
       in vec3 v_Position;
       in vec3 v_Normal;
       in float v_Distance;
@@ -734,7 +734,12 @@ class SceneMeshRenderer {
           float glow = smoothstep(-0.2, 0.85, vein);
           baseCol = mix(vec3(0.55, 0.14, 0.04), vec3(1.0, 0.78, 0.22), glow);
           extraEmit = vec3(1.0, 0.45, 0.08) * (0.65 + glow * 0.85);
-        } else if (N.y > 0.72) {
+        } else if (u_SurfaceMode == 0 && N.y > 0.72 && v_Position.y < 0.01) {
+          vec2 uv = v_Position.xz;
+          float patches = sin(uv.x*0.96 + sin(uv.y*0.9)) * cos(uv.y*1.12);
+          float grain = sin(dot(uv,vec2(18.3,7.6))) * cos(dot(uv,vec2(5.7,-14.4)));
+          baseCol *= 1.0 + 0.12 * patches + 0.07 * grain * (1.0-smoothstep(9.0,24.0,v_Distance));
+        } else if (u_SurfaceMode == 3 && N.y > 0.72) {
           // Variação orgânica de terreno e lajes para riqueza visual
           float organic = sin(v_Position.x * 0.32) * cos(v_Position.z * 0.32) * 0.09;
           float gx = abs(fract(v_Position.x * 0.25) - 0.5);
@@ -748,6 +753,9 @@ class SceneMeshRenderer {
 
         float fogDist = max(v_Distance - 20.0, 0.0);
         float fogFactor = clamp(exp(-fogDist * 0.0095), 0.26, 1.0);
+        // Compress bright highlights without dimming the shaded parts.
+        vec3 peak = max(litColor - 0.72, vec3(0.0));
+        litColor = min(litColor, vec3(0.72)) + peak / (1.0 + peak * 3.57);
         vec3 finalColor = mix(u_FogColor, litColor, fogFactor);
         fragColor = vec4(finalColor, u_Color.a);
       }
@@ -770,29 +778,31 @@ class SceneMeshRenderer {
 
     val pvCode = """#version 300 es
       layout(location = 0) in vec3 a_Position;
+      layout(location = 1) in vec4 a_Tint;
+      out mediump vec4 v_Tint;
       uniform mat4 u_MVPMatrix;
       void main() {
         gl_Position = u_MVPMatrix * vec4(a_Position, 1.0);
-        gl_PointSize = 18.0;
+        v_Tint = a_Tint;
+        gl_PointSize = clamp(200.0 / max(gl_Position.w, 1.0), 3.0, 32.0) * (0.55 + a_Tint.a * 0.45);
       }
     """.trimIndent()
 
     val pfCode = """#version 300 es
       precision mediump float;
-      uniform vec4 u_Color;
+      in mediump vec4 v_Tint;
       out vec4 fragColor;
       void main() {
         vec2 coord = gl_PointCoord - vec2(0.5);
         float dist = length(coord);
         if (dist > 0.5) discard;
-        float alpha = (1.0 - dist * 2.0) * u_Color.a;
-        fragColor = vec4(u_Color.rgb, alpha);
+        float alpha = (1.0 - smoothstep(0.02, 0.5, dist)) * smoothstep(0.0, 0.65, v_Tint.a);
+        fragColor = vec4(v_Tint.rgb, alpha);
       }
     """.trimIndent()
 
     particleProgram = createProgram(pvCode, pfCode)
     uParticleMVPHandle = GLES30.glGetUniformLocation(particleProgram, "u_MVPMatrix")
-    uParticleColorHandle = GLES30.glGetUniformLocation(particleProgram, "u_Color")
   }
 
   private fun createProgram(vCode: String, fCode: String): Int {
